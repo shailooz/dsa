@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Data structures and algorithms</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #edf2f4; --panel: #ffffff; --ink: #14262e; --muted: #526770; --line: #c8d4d9; --path: #2f63e0;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0e191e; --panel: #16252c; --ink: #e6eff2; --muted: #9bb0b9; --line: #30454e; --path: #7ea2ff; }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.5 "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  }
+  main { max-width: 720px; margin: 0 auto; padding: 48px 20px; }
+  h1 { font-size: clamp(1.5rem, 3.5vw, 2.1rem); line-height: 1.15; letter-spacing: -.02em; margin: 0 0 20px; }
+  ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+  a {
+    display: block; padding: 16px 20px; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 10px; color: inherit; text-decoration: none;
+  }
+  a:hover { border-color: var(--path); }
+  a:focus-visible { outline: 3px solid var(--path); outline-offset: 2px; }
+  a span { display: block; color: var(--muted); font-size: .92rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Data structures and algorithms</h1>
+  <ul>
+    <li><a href="bst.html"><strong>Binary search tree</strong><span>Insert, search, delete and traverse, step by step.</span></a></li>
+  </ul>
+</main>
+</body>
+</html>
