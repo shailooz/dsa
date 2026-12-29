@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stack and its applications, step by step</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #edf2f4; --panel: #ffffff; --ink: #14262e; --muted: #526770; --line: #c8d4d9;
+    --node: #1d4a59; --node-ink: #ffffff;
+    --cur: #ffb71b; --cur-ink: #2b1d00;
+    --path: #2f63e0; --good: #12803f; --bad: #c4264a;
+    --mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0e191e; --panel: #16252c; --ink: #e6eff2; --muted: #9bb0b9; --line: #30454e;
+      --node: #35677a; --path: #7ea2ff; --good: #2a9a59; --bad: #dc4a6b;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.5 "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 24px 20px 48px; }
+  h1 { font-size: clamp(1.5rem, 3.5vw, 2.1rem); line-height: 1.15; letter-spacing: -.02em; margin: 0 0 6px; }
+  h2 { font-size: 1rem; margin: 0 0 10px; }
+  .lede { margin: 0 0 20px; color: var(--muted); max-width: 65ch; }
+
+  button, input, select { font: inherit; color: inherit; }
+  button, select, input[type=number] {
+    min-height: 40px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); padding: 0 14px;
+  }
+  button { cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--path); }
+  button:disabled { opacity: .45; cursor: default; }
+  button.primary { background: var(--node); border-color: var(--node); color: var(--node-ink); font-weight: 600; }
+  :focus-visible { outline: 3px solid var(--path); outline-offset: 2px; }
+
+  .controls { display: flex; flex-wrap: wrap; gap: 12px 28px; margin-bottom: 16px; align-items: flex-end; }
+  .group { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; border: 0; padding: 0; margin: 0; min-width: 0; }
+  .group legend { padding: 0; margin-bottom: 4px; font-size: .85rem; color: var(--muted); }
+  #val { width: 92px; font-family: var(--mono); font-size: 1.05rem; }
+  .error { color: var(--bad); flex-basis: 100%; margin: 0; font-weight: 600; }
+  .error:empty { display: none; }
+
+  .grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+  .side { display: grid; gap: 16px; min-width: 0; }
+  .side .card { padding: 16px; min-width: 0; }
+
+  .msg { padding: 16px 20px; min-height: 84px; border-bottom: 1px solid var(--line); font-size: 1.08rem; }
+  .stage { overflow-x: auto; position: relative; }
+  svg { display: block; }
+  .track { padding: 0 20px 12px; font-family: var(--mono); font-size: .9rem; }
+  .track div { display: flex; gap: 10px; padding: 3px 0; }
+  .track span:first-child { color: var(--muted); flex: 0 0 90px; }
+  .track span:last-child { overflow-wrap: anywhere; }
+
+  .player { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 12px 20px; border-top: 1px solid var(--line); }
+  .player button { padding: 0 12px; }
+  #play { min-width: 76px; }
+  #scrub { flex: 1 1 140px; min-width: 100px; accent-color: var(--path); }
+  #count { font-variant-numeric: tabular-nums; color: var(--muted); font-size: .9rem; min-width: 92px; }
+
+  .code { margin: 0; font: .84rem/1.75 var(--mono); overflow-x: auto; }
+  .code div { white-space: pre; padding: 0 8px; border-radius: 4px; min-width: max-content; }
+  .code .on { background: var(--cur); color: var(--cur-ink); }
+  .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+  .tabs button[aria-pressed=true] { background: var(--node); border-color: var(--node); color: var(--node-ink); font-weight: 600; }
+  input[type=text] { min-height: 40px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); padding: 0 12px; font-family: var(--mono); width: min(320px, 100%); }
+  .controls form { display: contents; }
+  [hidden] { display: none !important; }
+  .stage { display: flex; flex-wrap: wrap; gap: 24px; padding: 20px; align-items: flex-end; min-height: 380px; }
+  .col { text-align: center; }
+  .col h3 { font-size: .85rem; font-weight: 400; color: var(--muted); margin: 8px 0 0; }
+  .stack { display: flex; flex-direction: column-reverse; gap: 4px; width: 150px; min-height: 40px; padding: 6px; border: 3px solid var(--line); border-top: 0; border-radius: 0 0 10px 10px; }
+  .item { min-height: 36px; display: flex; align-items: center; justify-content: center; border-radius: 5px; background: var(--node); color: var(--node-ink); font: 600 .95rem var(--mono); position: relative; }
+  .item.top::after { content: "\2190 top"; position: absolute; left: calc(100% + 12px); white-space: nowrap; color: var(--muted); font-weight: 400; font-size: .8rem; }
+  .item.cur { background: var(--cur); color: var(--cur-ink); }
+  .item.good { background: var(--good); color: #fff; }
+  .item.bad { background: var(--bad); color: #fff; }
+  .flow { flex: 1 1 220px; align-self: flex-start; min-width: 0; }
+  .flow h3 { font-size: .85rem; font-weight: 400; color: var(--muted); margin: 0 0 6px; }
+  .tokens { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 18px; min-height: 36px; }
+  .tok { min-width: 34px; padding: 0 6px; line-height: 34px; text-align: center; border: 1px solid var(--line); border-radius: 5px; font-family: var(--mono); }
+  .tok.done { opacity: .4; }
+  .tok.cur { background: var(--cur); color: var(--cur-ink); opacity: 1; }
+  .tok.bad { background: var(--bad); color: #fff; opacity: 1; }
+  .about { margin: 0; font-size: .92rem; }
+  .back { color: var(--path); }
+  @media (max-width: 900px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 520px) { .wrap { padding: 16px 12px 32px; } .msg, .player { padding-left: 14px; padding-right: 14px; } .stage { padding: 14px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <p><a class="back" href="index.html">&larr; All topics</a></p>
+  <h1>Stack and its applications, step by step</h1>
+  <p class="lede">A stack is last in, first out: you add and remove only at the top. Try the basic operations, then watch the same structure solve other problems.</p>
+
+  <div class="tabs" id="tabs" role="group" aria-label="Demonstration"></div>
+
+  <div class="controls">
+    <form id="opForm">
+      <fieldset class="group">
+        <legend><label for="val">Value to push</label></legend>
+        <input type="text" id="val" maxlength="6" value="10">
+        <button class="primary" type="submit">Push</button>
+        <button type="button" data-op="pop">Pop</button>
+        <button type="button" data-op="peek">Peek</button>
+        <button type="button" data-op="isEmpty">Is empty?</button>
+        <button type="button" data-op="clear">Clear</button>
+      </fieldset>
+    </form>
+    <form id="appForm" hidden>
+      <fieldset class="group">
+        <legend><label for="expr" id="exprLabel"></label></legend>
+        <input type="text" id="expr" maxlength="40" spellcheck="false" autocomplete="off">
+        <button class="primary" type="submit">Run</button>
+      </fieldset>
+      <fieldset class="group"><legend>Examples</legend><span class="group" id="examples"></span></fieldset>
+    </form>
+    <p class="error" id="error" role="alert"></p>
+  </div>
+
+  <div class="grid">
+    <main class="card">
+      <div class="msg" id="msg" aria-live="polite"></div>
+      <div class="stage">
+        <div class="col"><div class="stack" id="stack"></div><h3 id="size"></h3></div>
+        <div class="flow" id="flow"></div>
+      </div>
+      <div class="player">
+        <button type="button" id="back" aria-label="Previous step">&larr; Back</button>
+        <button type="button" id="play">Play</button>
+        <button type="button" id="next" aria-label="Next step">Next &rarr;</button>
+        <input type="range" id="scrub" min="0" max="0" value="0" aria-label="Step">
+        <span id="count"></span>
+        <select id="speed" aria-label="Playback speed">
+          <option value="2400">Slow</option>
+          <option value="1400" selected>Normal</option>
+          <option value="600">Fast</option>
+        </select>
+      </div>
+    </main>
+    <aside class="side">
+      <section class="card"><h2 id="codeTitle"></h2><div class="code" id="code"></div></section>
+      <section class="card"><h2>Why a stack?</h2><p class="about" id="about"></p></section>
+    </aside>
+  </div>
+</div>
+
+<script id="logic">
+// Each run returns frames: { stack, msg, line, mark, rows: [{label, tokens, at, bad}] }
+const CAP = 8;
+
+const CODE = {
+  push: ["push(x):", "  if size == capacity: overflow", "  top = top + 1", "  items[top] = x"],
+  pop: ["pop():", "  if size == 0: underflow", "  x = items[top]", "  top = top - 1", "  return x"],
+  peek: ["peek():", "  if size == 0: underflow", "  return items[top]"],
+  isEmpty: ["isEmpty():", "  return size == 0"],
+  clear: ["clear():", "  top = -1"],
+  brackets: ["for ch in text:", "  if ch is an opener: push(ch)", "  else if ch is a closer:", "    if stack is empty: fail", "    if pop() does not match ch: fail", "valid if stack is empty"],
+  infix: ["for t in tokens:", "  if t is an operand: output t", "  else if t is '(': push(t)", "  else if t is ')':", "    pop to output until '('", "  else:", "    pop while top binds first", "    push(t)", "pop everything to output"],
+  postfix: ["for t in tokens:", "  if t is a number: push(t)", "  else:", "    b = pop(); a = pop()", "    push(a t b)", "result = pop()"],
+  recursion: ["fact(n):", "  if n <= 1:", "    return 1", "  return n * fact(n - 1)"]
+};
+
+function operate(stack, op, value) {
+  const s = stack.slice(), f = [];
+  const add = (line, msg, mark) => f.push({ stack: s.slice(), msg, line, mark, rows: [] });
+  const top = () => s[s.length - 1];
+  if (op === "push") {
+    add(1, `Is there room? ${s.length} of ${CAP} slots are used.`);
+    if (s.length === CAP) add(1, `Stack overflow: all ${CAP} slots are full, so ${value} is not pushed.`, "bad");
+    else { s.push(value); add(3, `Pushed ${value}. It is the new top.`, "good"); }
+  } else if (op === "pop") {
+    add(1, "Is there anything to remove?");
+    if (!s.length) add(1, "Stack underflow: you cannot pop an empty stack.");
+    else { const x = top(); add(2, `The top value is ${x}.`, "cur"); s.pop(); add(4, `Popped and returned ${x}.`); }
+  } else if (op === "peek") {
+    if (!s.length) add(1, "Stack underflow: there is no top to look at.");
+    else add(2, `Top is ${top()}. Peek reads it without removing it.`, "cur");
+  } else if (op === "isEmpty") {
+    add(1, s.length ? `False: the stack holds ${s.length}.` : "True: the stack is empty.");
+  } else {
+    s.length = 0; add(1, "Cleared. The stack is empty.");
+  }
+  return { frames: f, stack: s };
+}
+
+const PAIR = { ")": "(", "]": "[", "}": "{" };
+function brackets(text) {
+  const chars = [...text], s = [], f = [];
+  const add = (i, line, msg, mark, bad) => f.push({ stack: s.slice(), msg, line, mark, rows: [{ label: "Text", tokens: chars, at: i, bad }] });
+  add(-1, 0, "Read left to right. Each opener waits on the stack for its closer.");
+  for (let i = 0; i < chars.length; i++) {
+    const c = chars[i];
+    if ("([{".includes(c)) { s.push(c); add(i, 1, `${c} is an opener: push it.`, "good"); }
+    else if (PAIR[c]) {
+      if (!s.length) { add(i, 3, `Not balanced: ${c} has no opener.`, null, true); return f; }
+      if (s[s.length - 1] !== PAIR[c]) { add(i, 4, `Not balanced: ${c} does not match ${s[s.length - 1]}.`, "bad", true); return f; }
+      add(i, 4, `${c} matches the top, ${PAIR[c]}.`, "cur"); s.pop(); add(i, 4, `Popped ${PAIR[c]}.`);
+    } else add(i, 0, `${c} is not a bracket: skip it.`);
+  }
+  add(chars.length, 5, s.length ? `Not balanced: ${s.length} opener(s) never closed.` : "Balanced: every bracket was matched.", s.length ? "bad" : null);
+  return f;
+}
+
+function tokenize(text) {
+  const t = text.match(/\d+|[A-Za-z]|\S/g) || [];
+  const bad = t.find(x => !/^(\d+|[A-Za-z]|[-+*\/^()])$/.test(x));
+  if (bad) throw Error(`"${bad}" is not allowed. Use numbers, letters, + - * / ^ and brackets.`);
+  if (!t.length) throw Error("Type an expression first.");
+  return t;
+}
+const isOperand = t => /^(\d+|[A-Za-z])$/.test(t);
+const PREC = { "+": 1, "-": 1, "*": 2, "/": 2, "^": 3 };
+
+function infix(text) {
+  const t = tokenize(text);
+  let need = true, depth = 0;
+  for (const x of t) {
+    const ok = need ? isOperand(x) || x === "(" : x in PREC || x === ")";
+    if (!ok) throw Error(`Unexpected "${x}". Negative numbers and implied multiplication are not supported.`);
+    if (x === "(") depth++;
+    if (x === ")" && --depth < 0) throw Error("There is a ) with no matching (.");
+    need = x === "(" || x in PREC;
+  }
+  if (need || depth) throw Error("The expression is incomplete.");
+  const s = [], out = [], f = [];
+  const add = (i, line, msg, mark) => f.push({ stack: s.slice(), msg, line, mark, rows: [{ label: "Infix", tokens: t, at: i }, { label: "Postfix output", tokens: out.slice(), at: out.length }] });
+  add(-1, 0, "Operands go straight to the output. Operators wait on the stack.");
+  t.forEach((x, i) => {
+    if (isOperand(x)) { out.push(x); add(i, 1, `${x} is an operand: write it out.`); }
+    else if (x === "(") { s.push(x); add(i, 2, "Push ( as a barrier.", "good"); }
+    else if (x === ")") {
+      while (s[s.length - 1] !== "(") { const o = s.pop(); out.push(o); add(i, 4, `Pop ${o} to the output.`); }
+      s.pop(); add(i, 4, "Discard the matching (.");
+    } else {
+      // ^ is right associative, so an equal ^ stays on the stack
+      while (s.length && s[s.length - 1] !== "(" && (PREC[s[s.length - 1]] > PREC[x] || (PREC[s[s.length - 1]] === PREC[x] && x !== "^"))) {
+        const o = s.pop(); out.push(o); add(i, 6, `${o} binds before ${x}: pop it to the output.`);
+      }
+      s.push(x); add(i, 7, `Push ${x}.`, "good");
+    }
+  });
+  while (s.length) { const o = s.pop(); out.push(o); add(t.length, 8, `Input is finished: pop ${o}.`); }
+  add(t.length, 8, `Done. Postfix form: ${out.join(" ")}`);
+  return f;
+}
+
+function postfix(text) {
+  const t = text.trim().split(/\s+/).filter(Boolean);
+  if (!t.length) throw Error("Type an expression first.");
+  const s = [], f = [];
+  const add = (i, line, msg, mark) => f.push({ stack: s.slice(), msg, line, mark, rows: [{ label: "Postfix", tokens: t, at: i }] });
+  add(-1, 0, "Numbers wait on the stack until an operator needs them.");
+  t.forEach((x, i) => {
+    if (/^-?\d+(\.\d+)?$/.test(x)) { s.push(Number(x)); add(i, 1, `Push ${x}.`, "good"); return; }
+    if (!(x in PREC)) throw Error(`"${x}" is not a number or operator. Separate tokens with spaces.`);
+    if (s.length < 2) throw Error(`Operator ${x} needs two numbers, but the stack has ${s.length}.`);
+    const b = s.pop(), a = s.pop();
+    add(i, 3, `Pop b = ${b}, then a = ${a}.`);
+    if (x === "/" && b === 0) throw Error("Division by zero.");
+    const r = { "+": a + b, "-": a - b, "*": a * b, "/": a / b, "^": a ** b }[x];
+    if (!Number.isFinite(r)) throw Error("The result is too large to show.");
+    s.push(Math.round(r * 1000) / 1000);
+    add(i, 4, `${a} ${x} ${b} = ${s[s.length - 1]}. Push it.`, "good");
+  });
+  if (s.length !== 1) throw Error(`${s.length} values are left over: an operator is missing.`);
+  add(t.length, 5, `Result: ${s[0]}`, "good");
+  return f;
+}
+
+function recursion(text) {
+  const n = Number(text.trim());
+  if (!/^\d+$/.test(text.trim()) || n < 1 || n > CAP) throw Error(`Enter a whole number from 1 to ${CAP}.`);
+  const s = [], f = [];
+  const add = (line, msg, mark) => f.push({ stack: s.slice(), msg, line, mark, rows: [] });
+  (function fact(k) {
+    s.push(`fact(${k})`); add(0, `Call fact(${k}): push a new frame.`, "good");
+    let result = 1;
+    if (k <= 1) add(2, "Base case: return 1.", "cur");
+    else {
+      add(3, `fact(${k}) must wait for fact(${k - 1}).`, "cur");
+      const sub = fact(k - 1);
+      result = k * sub;
+      add(3, `Back in fact(${k}): ${k} * ${sub} = ${result}.`, "cur");
+    }
+    s.pop(); add(k <= 1 ? 2 : 3, `fact(${k}) returns ${result}: pop its frame.`);
+    return result;
+  })(n);
+  return f;
+}
+</script>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const DEMOS = {
+    ops: { name: "Operations", about: "Push, pop and peek touch only the top, so each takes O(1) time however tall the stack is." },
+    brackets: { name: "Bracket matching", run: brackets, label: "Text with brackets", examples: ["{[(a+b)*c]-d}", "([)]", "((x)", "a)("], about: "The most recently opened bracket must close first. That is last in, first out. Compilers and editors use this check." },
+    infix: { name: "Infix to postfix", run: infix, label: "Infix expression", examples: ["A+B*C", "(A+B)*(C-D)", "2^3^2", "8/(4-2)+1"], about: "An operator has to wait until its right operand is known. The stack holds waiting operators, newest on top." },
+    postfix: { name: "Evaluate postfix", run: postfix, label: "Postfix expression (space separated)", examples: ["5 3 + 8 2 - *", "2 3 4 * +", "100 5 / 2 ^"], about: "Each operator uses the two most recent values, which are exactly the top two. No brackets or precedence rules are needed." },
+    recursion: { name: "Recursion (call stack)", run: recursion, label: "n for factorial", examples: ["4", "1", "8"], about: "Every call gets its own frame. The last function called is the first to return. Recurse too deeply and you get a stack overflow." }
+  };
+  let demo = "ops", stack = [10, 20, 30].map(String), frames = [], at = 0, playing = false, timer, title = "";
+
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+
+  function show(i) {
+    at = Math.max(0, Math.min(i, frames.length - 1));
+    const f = frames[at];
+    $("msg").textContent = f.msg;
+    $("stack").replaceChildren(...f.stack.map((v, k) => {
+      const last = k === f.stack.length - 1;
+      return el("div", "item" + (last ? " top " + (f.mark || "") : ""), v);
+    }));
+    $("size").textContent = demo === "ops" ? `Size ${f.stack.length} of ${CAP}` : `Stack size ${f.stack.length}`;
+    $("flow").replaceChildren(...f.rows.flatMap(r => {
+      const row = el("div", "tokens");
+      row.append(...r.tokens.map((t, k) => el("span", "tok" + (k < r.at ? " done" : k === r.at ? (r.bad ? " bad" : " cur") : ""), t)));
+      if (r.label === "Postfix output") row.querySelectorAll(".done").forEach(e => e.classList.remove("done"));
+      return [el("h3", "", r.label), row];
+    }));
+    [...$("code").children].forEach((e, k) => e.classList.toggle("on", k === f.line));
+    $("scrub").max = frames.length - 1;
+    $("scrub").value = at;
+    $("count").textContent = `Step ${at + 1} of ${frames.length}`;
+    $("back").disabled = at === 0;
+    $("next").disabled = at === frames.length - 1;
+    $("play").disabled = frames.length < 2;
+    $("play").textContent = playing ? "Pause" : "Play";
+  }
+
+  function setCode(key, name) {
+    $("codeTitle").textContent = name;
+    $("code").replaceChildren(...CODE[key].map(l => el("div", "", l)));
+  }
+
+  function stop() { playing = false; clearTimeout(timer); }
+  function tick() {
+    clearTimeout(timer);
+    if (!playing) return;
+    timer = setTimeout(() => {
+      if (at >= frames.length - 1) { stop(); show(at); return; }
+      show(at + 1); tick();
+    }, +$("speed").value);
+  }
+  function start(list) {
+    stop(); frames = list; playing = list.length > 1; show(0); tick();
+  }
+
+  function op(name) {
+    $("error").textContent = "";
+    const value = $("val").value.trim();
+    if (name === "push" && !value) { $("error").textContent = "Type a value to push."; return; }
+    const r = operate(stack, name, value);
+    stack = r.stack;
+    setCode(name, name + "()");
+    start(r.frames);
+    if (name === "push" && /^-?\d+$/.test(value)) $("val").value = +value + 10;
+  }
+
+  function runApp() {
+    $("error").textContent = "";
+    try { start(DEMOS[demo].run($("expr").value)); }
+    catch (e) { $("error").textContent = e.message; }
+  }
+
+  function select(key) {
+    stop(); demo = key;
+    const d = DEMOS[key];
+    $("error").textContent = "";
+    [...$("tabs").children].forEach(b => b.setAttribute("aria-pressed", b.dataset.demo === key));
+    $("opForm").hidden = key !== "ops";
+    $("appForm").hidden = key === "ops";
+    $("about").textContent = d.about;
+    if (key === "ops") {
+      setCode("push", "push()");
+      frames = [{ stack: stack.slice(), msg: "Push a value, or pop the one on top.", line: -1, rows: [] }];
+      show(0);
+      return;
+    }
+    $("exprLabel").textContent = d.label;
+    $("examples").replaceChildren(...d.examples.map(x => {
+      const b = el("button", "", x); b.type = "button";
+      b.addEventListener("click", () => { $("expr").value = x; runApp(); });
+      return b;
+    }));
+    $("expr").value = d.examples[0];
+    setCode(key, d.name);
+    frames = d.run(d.examples[0]);
+    show(0);
+  }
+
+  Object.entries(DEMOS).forEach(([key, d]) => {
+    const b = el("button", "", d.name); b.type = "button"; b.dataset.demo = key;
+    b.addEventListener("click", () => select(key));
+    $("tabs").append(b);
+  });
+  $("opForm").addEventListener("submit", e => { e.preventDefault(); op("push"); });
+  document.querySelectorAll("[data-op]").forEach(b => b.addEventListener("click", () => op(b.dataset.op)));
+  $("appForm").addEventListener("submit", e => { e.preventDefault(); runApp(); });
+  $("back").addEventListener("click", () => { stop(); show(at - 1); });
+  $("next").addEventListener("click", () => { stop(); show(at + 1); });
+  $("scrub").addEventListener("input", e => { stop(); show(+e.target.value); });
+  $("speed").addEventListener("change", tick);
+  $("play").addEventListener("click", () => {
+    if (playing) { stop(); show(at); return; }
+    playing = true;
+    show(at >= frames.length - 1 ? 0 : at);
+    tick();
+  });
+  select("ops");
+})();
+</script>
+</body>
+</html>
