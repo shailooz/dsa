@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Binary Search Tree, step by step</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #edf2f4; --panel: #ffffff; --ink: #14262e; --muted: #526770; --line: #c8d4d9;
+    --node: #1d4a59; --node-ink: #ffffff;
+    --cur: #ffb71b; --cur-ink: #2b1d00;
+    --path: #2f63e0; --good: #12803f; --bad: #c4264a;
+    --mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0e191e; --panel: #16252c; --ink: #e6eff2; --muted: #9bb0b9; --line: #30454e;
+      --node: #35677a; --path: #7ea2ff; --good: #2a9a59; --bad: #dc4a6b;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.5 "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 24px 20px 48px; }
+  h1 { font-size: clamp(1.5rem, 3.5vw, 2.1rem); line-height: 1.15; letter-spacing: -.02em; margin: 0 0 6px; }
+  h2 { font-size: 1rem; margin: 0 0 10px; }
+  .lede { margin: 0 0 20px; color: var(--muted); max-width: 65ch; }
+
+  button, input, select { font: inherit; color: inherit; }
+  button, select, input[type=number] {
+    min-height: 40px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); padding: 0 14px;
+  }
+  button { cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--path); }
+  button:disabled { opacity: .45; cursor: default; }
+  button.primary { background: var(--node); border-color: var(--node); color: var(--node-ink); font-weight: 600; }
+  :focus-visible { outline: 3px solid var(--path); outline-offset: 2px; }
+
+  .controls { display: flex; flex-wrap: wrap; gap: 12px 28px; margin-bottom: 16px; align-items: flex-end; }
+  .group { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; border: 0; padding: 0; margin: 0; min-width: 0; }
+  .group legend { padding: 0; margin-bottom: 4px; font-size: .85rem; color: var(--muted); }
+  #val { width: 92px; font-family: var(--mono); font-size: 1.05rem; }
+  .error { color: var(--bad); flex-basis: 100%; margin: 0; font-weight: 600; }
+  .error:empty { display: none; }
+
+  .grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+  .side { display: grid; gap: 16px; min-width: 0; }
+  .side .card { padding: 16px; min-width: 0; }
+
+  .msg { padding: 16px 20px; min-height: 84px; border-bottom: 1px solid var(--line); font-size: 1.08rem; }
+  .stage { overflow-x: auto; position: relative; }
+  svg { display: block; }
+  .track { padding: 0 20px 12px; font-family: var(--mono); font-size: .9rem; }
+  .track div { display: flex; gap: 10px; padding: 3px 0; }
+  .track span:first-child { color: var(--muted); flex: 0 0 90px; }
+  .track span:last-child { overflow-wrap: anywhere; }
+
+  .player { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 12px 20px; border-top: 1px solid var(--line); }
+  .player button { padding: 0 12px; }
+  #play { min-width: 76px; }
+  #scrub { flex: 1 1 140px; min-width: 100px; accent-color: var(--path); }
+  #count { font-variant-numeric: tabular-nums; color: var(--muted); font-size: .9rem; min-width: 92px; }
+
+  .edge { stroke: var(--muted); stroke-width: 2; }
+  .edge.on { stroke: var(--path); stroke-width: 4; }
+  .drop { stroke: var(--line); stroke-width: 1; stroke-dasharray: 2 5; }
+  .n { cursor: pointer; }
+  .n circle { fill: var(--node); stroke: var(--panel); stroke-width: 3; transition: fill .2s, stroke .2s; }
+  .n text { fill: var(--node-ink); font: 600 15px var(--mono); text-anchor: middle; dominant-baseline: central; }
+  .n:hover circle { stroke: var(--path); }
+  .n.path circle { stroke: var(--path); stroke-width: 4; }
+  .n.cur circle { fill: var(--cur); } .n.cur text { fill: var(--cur-ink); }
+  .n.good circle { fill: var(--good); } .n.good text { fill: #fff; }
+  .n.bad circle { fill: var(--bad); } .n.bad text { fill: #fff; }
+  .out { opacity: .25; }
+  .cell rect { fill: none; stroke: var(--line); }
+  .cell text { fill: var(--ink); font: 14px var(--mono); text-anchor: middle; dominant-baseline: central; }
+  .cell .ord { fill: var(--path); font-size: 12px; font-weight: 700; }
+  .cell.cur rect { fill: var(--cur); } .cell.cur .key { fill: var(--cur-ink); }
+  .cell.good rect { fill: var(--good); } .cell.good .key { fill: #fff; }
+  .cell.bad rect { fill: var(--bad); } .cell.bad .key { fill: #fff; }
+  .cell.done rect { stroke: var(--path); stroke-width: 2; }
+  .cap { fill: var(--muted); font: 13px "Avenir Next", "Segoe UI", system-ui, sans-serif; }
+
+  .code { margin: 0; font: .84rem/1.75 var(--mono); overflow-x: auto; }
+  .code div { white-space: pre; padding: 0 8px; border-radius: 4px; min-width: max-content; }
+  .code .on { background: var(--cur); color: var(--cur-ink); }
+  dl { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; margin: 0; }
+  dt { color: var(--muted); } dd { margin: 0; font-family: var(--mono); font-weight: 600; text-align: right; }
+  .note { margin: 12px 0 0; font-size: .92rem; }
+  table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+  th, td { text-align: left; padding: 6px 4px; border-top: 1px solid var(--line); }
+  thead th { border-top: 0; color: var(--muted); font-weight: 400; }
+  tbody th { font-weight: 400; } td { font-family: var(--mono); }
+  .key-list { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 0 20px 14px; font-size: .87rem; color: var(--muted); }
+  .key-list i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+
+  @media (max-width: 900px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 520px) {
+    .wrap { padding: 16px 12px 32px; }
+    .msg, .player, .track, .key-list { padding-left: 14px; padding-right: 14px; }
+    .msg { min-height: 112px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Binary search tree, step by step</h1>
+  <p class="lede">Smaller keys go left, larger keys go right. The strip below the tree shows the same keys in sorted order, so you can watch each comparison rule part of it out.</p>
+
+  <div class="controls">
+    <form id="form">
+      <fieldset class="group">
+        <legend><label for="val">Key (&minus;99 to 999)</label></legend>
+        <input id="val" type="number" min="-99" max="999" step="1" value="36">
+        <button class="primary" type="submit">Insert</button>
+        <button type="button" data-key="search">Search</button>
+        <button type="button" data-key="remove">Delete</button>
+      </fieldset>
+    </form>
+    <fieldset class="group">
+      <legend>Whole tree</legend>
+      <button type="button" data-op="min">Min</button>
+      <button type="button" data-op="max">Max</button>
+      <select id="order" aria-label="Traversal order">
+        <option value="in">In-order</option>
+        <option value="pre">Pre-order</option>
+        <option value="post">Post-order</option>
+        <option value="level">Level-order</option>
+      </select>
+      <button type="button" id="traverse">Traverse</button>
+    </fieldset>
+    <fieldset class="group">
+      <legend>Start from</legend>
+      <button type="button" data-load="sample">Sample</button>
+      <button type="button" data-load="random">Random</button>
+      <button type="button" data-load="sorted">Sorted input</button>
+      <button type="button" data-load="empty">Empty</button>
+    </fieldset>
+    <p class="error" id="error" role="alert"></p>
+  </div>
+
+  <div class="grid">
+    <main class="card">
+      <div class="msg" id="msg" aria-live="polite"></div>
+      <div class="stage" id="stage"><svg id="svg" role="img"><g id="gDrop"></g><g id="gEdge"></g><g id="gCell"></g><g id="gNode"></g><text id="cap" class="cap"></text></svg></div>
+      <div class="track" id="track"></div>
+      <div class="key-list">
+        <span><i style="background:var(--cur)"></i>Looking at</span>
+        <span><i style="border:3px solid var(--path)"></i>Path or visited</span>
+        <span><i style="background:var(--good)"></i>Found or placed</span>
+        <span><i style="background:var(--bad)"></i>Being deleted</span>
+        <span><i style="background:var(--node);opacity:.25"></i>Ruled out</span>
+      </div>
+      <div class="player">
+        <button type="button" id="back" aria-label="Previous step">&larr; Back</button>
+        <button type="button" id="play">Play</button>
+        <button type="button" id="next" aria-label="Next step">Next &rarr;</button>
+        <input type="range" id="scrub" min="0" max="0" value="0" aria-label="Step">
+        <span id="count"></span>
+        <select id="speed" aria-label="Playback speed">
+          <option value="2400">Slow</option>
+          <option value="1400" selected>Normal</option>
+          <option value="600">Fast</option>
+        </select>
+      </div>
+    </main>
+
+    <aside class="side">
+      <section class="card"><h2 id="codeTitle"></h2><div class="code" id="code"></div></section>
+      <section class="card">
+        <h2>Tree shape</h2>
+        <dl>
+          <dt>Keys</dt><dd id="sN"></dd>
+          <dt>Levels</dt><dd id="sH"></dd>
+          <dt>Fewest levels possible</dt><dd id="sB"></dd>
+          <dt>Keys compared so far</dt><dd id="sC"></dd>
+        </dl>
+        <p class="note" id="shape"></p>
+      </section>
+      <section class="card">
+        <h2>Cost for n keys</h2>
+        <table>
+          <thead><tr><th>Operation</th><th>Balanced</th><th>Worst</th></tr></thead>
+          <tbody>
+            <tr><th>Search, insert, delete</th><td>O(log n)</td><td>O(n)</td></tr>
+            <tr><th>Min, max</th><td>O(log n)</td><td>O(n)</td></tr>
+            <tr><th>Traversal</th><td>O(n)</td><td>O(n)</td></tr>
+          </tbody>
+        </table>
+      </section>
+    </aside>
+  </div>
+</div>
+
+<script>
+(() => {
+  "use strict";
+  const $ = id => document.getElementById(id);
+  const MAX = 31;
+
+  /* ---------- Tree basics ---------- */
+  let root = null, nextId = 1;
+  const make = key => ({ id: nextId++, key, left: null, right: null });
+  const clone = n => n && { id: n.id, key: n.key, left: clone(n.left), right: clone(n.right) };
+  const size = n => n ? 1 + size(n.left) + size(n.right) : 0;
+  const height = n => n ? 1 + Math.max(height(n.left), height(n.right)) : 0;
+  function plainInsert(key) {
+    if (!root) { root = make(key); return; }
+    let n = root;
+    for (;;) {
+      if (key === n.key) return;
+      const side = key < n.key ? "left" : "right";
+      if (!n[side]) { n[side] = make(key); return; }
+      n = n[side];
+    }
+  }
+
+  /* ---------- Pseudocode ---------- */
+  const CODE = {
+    idle: ["The rule", ["for every node:", "  all keys in left subtree  < node.key", "  all keys in right subtree > node.key"]],
+    insert: ["Insert", ["insert(x):", "  node = root", "  while node is not empty:", "    if x == node.key: stop", "    if x < node.key: node = node.left", "    else:            node = node.right", "  put x in the empty spot"]],
+    search: ["Search", ["search(x):", "  node = root", "  while node is not empty:", "    if x == node.key: return node", "    if x < node.key: node = node.left", "    else:            node = node.right", "  return not found"]],
+    remove: ["Delete", ["delete(x):", "  node = search(x)", "  if not found: stop", "  if node has two children:", "    s = min(node.right)", "    node.key = s.key", "    node = s   // remove s instead", "  replace node with its only child,", "    or with nothing if it is a leaf"]],
+    min: ["Min", ["min():", "  node = root", "  while node.left exists:", "    node = node.left", "  return node.key"]],
+    max: ["Max", ["max():", "  node = root", "  while node.right exists:", "    node = node.right", "  return node.key"]],
+    in: ["In-order", ["walk(node):", "  if node is empty: return", "  walk(node.left)", "  output node.key", "  walk(node.right)"]],
+    pre: ["Pre-order", ["walk(node):", "  if node is empty: return", "  output node.key", "  walk(node.left)", "  walk(node.right)"]],
+    post: ["Post-order", ["walk(node):", "  if node is empty: return", "  walk(node.left)", "  walk(node.right)", "  output node.key"]],
+    level: ["Level-order", ["queue = [root]", "while queue is not empty:", "  node = queue.takeFirst()", "  output node.key", "  add node.left, node.right to queue"]]
+  };
+
+  /* ---------- Operations: each returns a list of frames ---------- */
+  function recorder(op) {
+    const frames = [];
+    let cmp = 0;
+    return {
+      frames,
+      compare() { cmp++; },
+      add(msg, line, o = {}) {
+        frames.push({ op, msg, line, cmp, tree: clone(root), cur: null, good: null, bad: null, path: [], lo: -Infinity, hi: Infinity, range: false, out: null, wait: null, ...o, path: [...(o.path || [])] });
+      }
+    };
+  }
+
+  // Walks down looking for x. Records one frame per comparison.
+  function descend(x, r, lineLeft, lineRight) {
+    let node = root, parent = null, side = null, lo = -Infinity, hi = Infinity;
+    const path = [];
+    while (node) {
+      r.compare();
+      path.push(node.id);
+      if (x === node.key) break;
+      const left = x < node.key;
+      r.add(`${x} is ${left ? "smaller" : "larger"} than ${node.key}, so go ${left ? "left" : "right"}. ${left ? "Every key to the right of" : "Every key to the left of"} ${node.key} is ruled out.`,
+        left ? lineLeft : lineRight, { cur: node.id, path, lo, hi, range: true });
+      parent = node; side = left ? "left" : "right";
+      if (left) hi = node.key; else lo = node.key;
+      node = node[side];
+    }
+    return { node, parent, side, path, lo, hi };
+  }
+
+  const ops = {
+    insert(x) {
+      const r = recorder("insert");
+      if (!root) {
+        root = make(x);
+        r.add(`The tree was empty, so ${x} becomes the root.`, 6, { good: root.id });
+        return r.frames;
+      }
+      const d = descend(x, r, 4, 5);
+      if (d.node) {
+        r.add(`${x} is already in the tree. This tree keeps one copy of each key, so nothing changes.`, 3, { cur: d.node.id, path: d.path });
+        return r.frames;
+      }
+      const n = d.parent[d.side] = make(x);
+      r.add(`There is no ${d.side} child under ${d.parent.key}, so ${x} goes there. A new key always starts as a leaf.`, 6, { good: n.id, path: d.path });
+      return r.frames;
+    },
+
+    search(x) {
+      const r = recorder("search");
+      if (!root) { r.add(`The tree is empty, so ${x} is not here.`, 6); return r.frames; }
+      const total = size(root), d = descend(x, r, 4, 5), c = d.path.length;
+      if (d.node) r.add(`Found ${x} after comparing ${c} of ${total} keys.`, 3, { good: d.node.id, path: d.path, lo: d.lo, hi: d.hi, range: true });
+      else r.add(`${x} is not in the tree. It would have to be the ${d.side} child of ${d.parent.key}, and that spot is empty. It took ${c} of ${total} keys to be sure.`, 6, { path: d.path, lo: d.lo, hi: d.hi, range: true });
+      return r.frames;
+    },
+
+    remove(x) {
+      const r = recorder("remove");
+      if (!root) { r.add(`The tree is empty, so there is nothing to delete.`, 2); return r.frames; }
+      const d = descend(x, r, 1, 1);
+      if (!d.node) { r.add(`${x} is not in the tree, so nothing is deleted.`, 2, { path: d.path, lo: d.lo, hi: d.hi, range: true }); return r.frames; }
+      let node = d.node, parent = d.parent;
+      const path = d.path;
+      if (node.left && node.right) {
+        r.add(`Found ${x}. It has two children, so removing it would leave two loose subtrees. Its in-order successor, the next larger key, can take its place.`, 3, { bad: node.id, path });
+        let s = node.right, sp = node;
+        path.push(s.id);
+        r.add(`Find the successor: step right once to ${s.key}, then go left as far as possible.`, 4, { bad: node.id, cur: s.id, path });
+        while (s.left) {
+          sp = s; s = s.left; path.push(s.id);
+          r.add(`Go left to ${s.key}.`, 4, { bad: node.id, cur: s.id, path });
+        }
+        node.key = s.key;
+        r.add(`${s.key} has no left child, so it is the successor. Copy it over ${x}. For a moment ${s.key} appears twice.`, 5, { good: node.id, bad: s.id, path });
+        const kid = s.right;
+        if (sp === node) sp.right = kid; else sp.left = kid;
+        r.add(`Remove the old ${s.key}. ${kid ? `Its right child ${kid.key} moves up into its place.` : "It was a leaf, so it simply goes."} ${x} is gone and the order still holds.`, kid ? 7 : 8, { good: node.id });
+        return r.frames;
+      }
+      const kid = node.left || node.right;
+      r.add(`Found ${x}. ${kid ? `It has one child, ${kid.key}, which can move up into its place.` : "It is a leaf, so it can be removed directly."}`, kid ? 7 : 8, { bad: node.id, path });
+      if (!parent) root = kid; else parent[d.side] = kid;
+      r.add(`${x} is gone. ${kid ? `${kid.key} moved up and brought its whole subtree along.` : "No other key had to move."}`, kid ? 7 : 8, { good: kid ? kid.id : null });
+      return r.frames;
+    },
+
+    min: () => edge("min", "left", "smallest"),
+    max: () => edge("max", "right", "largest"),
+
+    traverse(kind) {
+      const r = recorder(kind), out = [], done = [], stack = [];
+      if (!root) { r.add("The tree is empty, so there is nothing to visit.", 1); return r.frames; }
+      const emit = (n, line, msg, wait) => {
+        out.push(n.key); done.push(n.id);
+        r.add(msg, line, { cur: n.id, path: done, out: [...out], done: [...done], wait });
+      };
+      if (kind === "level") {
+        const q = [root];
+        while (q.length) {
+          const n = q.shift(), kids = [n.left, n.right].filter(Boolean);
+          q.push(...kids);
+          emit(n, 3, `Take ${n.key} from the front of the queue and output it. ${kids.length ? `Add ${kids.map(k => k.key).join(" and ")} to the back.` : "It has no children to add."}`, ["Queue", q.map(k => k.key)]);
+        }
+      } else {
+        const wait = () => ["Call stack", stack.map(k => k.key)];
+        (function walk(n) {
+          if (!n) return;
+          stack.push(n);
+          if (kind === "pre") emit(n, 2, `Output ${n.key} on arrival, before either subtree.`, wait());
+          else if (n.left || (kind === "post" && n.right))
+            r.add(`At ${n.key}. ${n.left ? "Finish the left subtree first" : "No left child, so finish the right subtree first"}; ${n.key} waits on the stack.`, n.left ? 2 : 3, { cur: n.id, path: done, out: [...out], done: [...done], wait: wait() });
+          walk(n.left);
+          if (kind === "in") emit(n, 3, `Everything smaller under ${n.key} is done, so output ${n.key}.`, wait());
+          walk(n.right);
+          if (kind === "post") emit(n, 4, `Both subtrees of ${n.key} are done, so output ${n.key}.`, wait());
+          stack.pop();
+        })(root);
+      }
+      const why = {
+        in: "In-order always outputs a search tree in sorted order.",
+        pre: "Inserting the keys in this order rebuilds exactly the same tree.",
+        post: "Children always come before their parent, which is the safe order for freeing a tree.",
+        level: "Keys come out one level at a time, top to bottom."
+      };
+      r.add(`Done. ${why[kind]}`, null, { path: done, out: [...out], done: [...done] });
+      return r.frames;
+    }
+  };
+
+  function edge(op, side, word) {
+    const r = recorder(op);
+    if (!root) { r.add(`The tree is empty, so it has no ${word} key.`, 1); return r.frames; }
+    let n = root;
+    const path = [n.id];
+    while (n[side]) {
+      r.add(`${n.key} has a ${side} child, so something ${side === "left" ? "smaller" : "larger"} exists. Go ${side}.`, 3, { cur: n.id, path });
+      n = n[side]; path.push(n.id);
+    }
+    r.add(`${n.key} has no ${side} child, so it is the ${word} key.`, 4, { good: n.id, path });
+    return r.frames;
+  }
+
+  /* ---------- Drawing ---------- */
+  const NS = "http://www.w3.org/2000/svg";
+  const el = (tag, parent, cls) => {
+    const e = document.createElementNS(NS, tag);
+    if (cls) e.setAttribute("class", cls);
+    parent.appendChild(e);
+    return e;
+  };
+  const set = (e, a) => { for (const k in a) e.setAttribute(k, a[k]); };
+  const views = new Map();      // node id -> its SVG elements and position
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)");
+  let raf = 0, rulerY = 0;
+
+  function layout(tree) {
+    const list = [];
+    (function walk(n, depth, parent) {
+      if (!n) return;
+      walk(n.left, depth + 1, n);
+      list.push({ n, depth, parent });
+      walk(n.right, depth + 1, n);
+    })(tree, 0, null);
+    const cw = $("stage").clientWidth, levels = height(tree);
+    const gap = Math.min(76, Math.max(42, (cw - 32) / Math.max(1, list.length)));
+    const w = Math.max(cw, gap * list.length + 32);
+    const x0 = (w - gap * (list.length - 1)) / 2;
+    const lh = levels > 6 ? 54 : 70;
+    list.forEach((o, i) => { o.x = x0 + i * gap; o.y = 38 + o.depth * lh; });
+    const ry = Math.max(300, 38 + (levels - 1) * lh + 66);
+    return { list, w, h: ry + 62, ry, gap };
+  }
+
+  function newView(id) {
+    const v = { drop: el("line", $("gDrop"), "drop"), edge: el("line", $("gEdge"), "edge") };
+    v.cell = el("g", $("gCell"), "cell");
+    v.rect = el("rect", v.cell);
+    v.cellKey = el("text", v.cell, "key");
+    v.ord = el("text", v.cell, "ord");
+    set(v.ord, { y: 25 });
+    v.g = el("g", $("gNode"), "n");
+    set(el("circle", v.g), { r: 20 });
+    v.text = el("text", v.g);
+    v.title = el("title", v.g);
+    v.g.addEventListener("click", () => { $("val").value = v.key; $("error").textContent = ""; });
+    views.set(id, v);
+    return v;
+  }
+
+  function draw(f, animate) {
+    const L = layout(f.tree), svg = $("svg"), seen = new Set();
+    set(svg, { width: L.w, height: L.h });
+    svg.setAttribute("aria-label", L.list.length ? `Tree with ${L.list.length} keys. Sorted: ${L.list.map(o => o.n.key).join(", ")}` : "Empty tree");
+    const onPath = new Set(f.path), oldRuler = rulerY || L.ry;
+
+    for (const o of L.list) {
+      const { n, parent } = o;
+      seen.add(n.id);
+      let v = views.get(n.id);
+      if (!v) {
+        v = newView(n.id);
+        const p = parent && views.get(parent.id);
+        v.x = p && p.x !== undefined ? p.x : o.x;
+        v.y = p && p.y !== undefined ? p.y : o.y;
+      }
+      v.fx = v.x; v.fy = v.y; v.tx = o.x; v.ty = o.y;
+      v.key = n.key; v.parent = parent ? parent.id : null;
+      v.text.textContent = v.cellKey.textContent = n.key;
+      v.title.textContent = `Use ${n.key} as the key`;
+      const state = f.good === n.id ? " good" : f.bad === n.id ? " bad" : f.cur === n.id ? " cur" : "";
+      const out = f.range && (n.key <= f.lo || n.key >= f.hi) ? " out" : "";
+      const order = f.done ? f.done.indexOf(n.id) : -1;
+      v.g.setAttribute("class", "n" + state + (onPath.has(n.id) ? " path" : "") + out);
+      v.cell.setAttribute("class", "cell" + state + (order >= 0 ? " done" : "") + out);
+      v.ord.textContent = order >= 0 ? order + 1 : "";
+      const lit = !f.done && parent && onPath.has(parent.id) && (onPath.has(n.id) || f.good === n.id);
+      v.edge.setAttribute("class", "edge" + (lit ? " on" : out && !lit ? " out" : ""));
+      v.edge.style.display = parent ? "" : "none";
+      set(v.rect, { x: -L.gap / 2, y: -15, width: L.gap, height: 30 });
+    }
+    for (const [id, v] of views) if (!seen.has(id)) {
+      [v.g, v.cell, v.edge, v.drop].forEach(e => e.remove());
+      views.delete(id);
+    }
+
+    const cap = $("cap");
+    set(cap, { x: 16, y: L.list.length ? L.ry - 24 : 60 });
+    const shown = v => v === -Infinity || v === Infinity;
+    cap.textContent = !L.list.length ? "No keys yet. Type one above and press Insert."
+      : f.range && !(shown(f.lo) && shown(f.hi))
+        ? "Still possible: " + (shown(f.lo) ? `below ${f.hi}` : shown(f.hi) ? `above ${f.lo}` : `between ${f.lo} and ${f.hi}`)
+        : f.done ? "Sorted order, numbered by visit" : "Sorted order";
+
+    cancelAnimationFrame(raf);
+    const t0 = performance.now(), dur = animate && !reduce.matches ? 380 : 0;
+    const paint = t => {
+      const k = dur ? Math.min(1, Math.max(0, (t - t0) / dur)) : 1, e = 1 - Math.pow(1 - k, 3);
+      rulerY = oldRuler + (L.ry - oldRuler) * e;
+      for (const v of views.values()) { v.x = v.fx + (v.tx - v.fx) * e; v.y = v.fy + (v.ty - v.fy) * e; }
+      for (const v of views.values()) {
+        v.g.setAttribute("transform", `translate(${v.x} ${v.y})`);
+        v.cell.setAttribute("transform", `translate(${v.x} ${rulerY})`);
+        set(v.drop, { x1: v.x, y1: v.y + 20, x2: v.x, y2: rulerY - 15 });
+        const p = views.get(v.parent);
+        if (p) set(v.edge, { x1: p.x, y1: p.y, x2: v.x, y2: v.y });
+      }
+      if (k < 1) raf = requestAnimationFrame(paint);
+    };
+    paint(t0);
+
+    // On narrow screens, keep the active node in view.
+    const focus = views.get(f.cur ?? f.good ?? f.bad), stage = $("stage");
+    if (focus && L.w > stage.clientWidth)
+      stage.scrollTo({ left: focus.tx - stage.clientWidth / 2, behavior: reduce.matches ? "auto" : "smooth" });
+  }
+
+  /* ---------- Player ---------- */
+  let frames = [], at = 0, timer = 0, playing = false;
+
+  function show(i, animate = true) {
+    at = Math.max(0, Math.min(frames.length - 1, i));
+    const f = frames[at];
+    draw(f, animate);
+    $("msg").textContent = f.msg;
+
+    const [title, lines] = CODE[f.op];
+    $("codeTitle").textContent = title;
+    $("code").replaceChildren(...lines.map((s, j) => {
+      const d = document.createElement("div");
+      d.textContent = s;
+      if (j === f.line) d.className = "on";
+      return d;
+    }));
+
+    const rows = [];
+    if (f.out) rows.push(["Output", f.out.join("  ") || "nothing yet"]);
+    if (f.wait) rows.push([f.wait[0], f.wait[1].join("  ") || "empty"]);
+    $("track").replaceChildren(...rows.map(r => {
+      const d = document.createElement("div");
+      r.forEach(s => { const e = document.createElement("span"); e.textContent = s; d.append(e); });
+      return d;
+    }));
+
+    const n = size(f.tree), h = height(f.tree), best = n ? Math.floor(Math.log2(n)) + 1 : 0;
+    $("sN").textContent = n; $("sH").textContent = h; $("sB").textContent = best; $("sC").textContent = f.cmp;
+    $("shape").textContent = n < 3 ? "Add a few keys to see how insertion order decides the shape."
+      : h === n ? "Every key hangs in a single line, so a search is no faster than scanning a list."
+      : h === best ? "As flat as it can be: each comparison rules out a large share of the keys."
+      : `The deepest key takes ${h} comparisons to reach. A perfectly flat tree would need ${best}.`;
+
+    $("scrub").max = frames.length - 1; $("scrub").value = at;
+    $("count").textContent = `Step ${at + 1} of ${frames.length}`;
+    $("back").disabled = at === 0;
+    $("next").disabled = at === frames.length - 1;
+    $("play").disabled = frames.length < 2;
+    $("play").textContent = playing ? "Pause" : at === frames.length - 1 && frames.length > 1 ? "Replay" : "Play";
+  }
+
+  function stop() { playing = false; clearTimeout(timer); }
+  function tick() {
+    clearTimeout(timer);
+    if (!playing) return;
+    if (at >= frames.length - 1) { stop(); show(at); return; }
+    timer = setTimeout(() => {
+      if (at + 1 >= frames.length - 1) playing = false;
+      show(at + 1);
+      tick();
+    }, +$("speed").value);
+  }
+  function go(i) { stop(); show(i); }
+  function run(list) {
+    stop();
+    $("error").textContent = "";
+    frames = list;
+    playing = list.length > 1;
+    show(0);
+    tick();
+  }
+
+  /* ---------- Controls ---------- */
+  function readKey() {
+    const raw = $("val").value.trim(), x = Number(raw);
+    if (raw === "" || !Number.isInteger(x) || x < -99 || x > 999) {
+      $("error").textContent = "Enter a whole number from \u221299 to 999.";
+      $("val").focus();
+      return null;
+    }
+    return x;
+  }
+  function keyed(op) {
+    const x = readKey();
+    if (x === null) return;
+    if (op === "insert" && size(root) >= MAX) {
+      $("error").textContent = `This demo holds up to ${MAX} keys. Delete one to make room.`;
+      return;
+    }
+    run(ops[op](x));
+    if (matchMedia("(hover: hover)").matches) $("val").select();
+  }
+  $("form").addEventListener("submit", e => { e.preventDefault(); keyed("insert"); });
+  $("form").noValidate = true;
+  document.querySelectorAll("[data-key]").forEach(b => b.addEventListener("click", () => keyed(b.dataset.key)));
+  document.querySelectorAll("[data-op]").forEach(b => b.addEventListener("click", () => run(ops[b.dataset.op]())));
+  $("traverse").addEventListener("click", () => run(ops.traverse($("order").value)));
+
+  function load(kind) {
+    root = null;
+    let keys = [], msg;
+    if (kind === "sample") { keys = [50, 30, 70, 20, 40, 60, 80, 35, 45, 65]; msg = "Pick an operation above, or click a node to use its key. Try deleting 30, which has two children."; }
+    if (kind === "random") {
+      const s = new Set();
+      while (s.size < 12) s.add(1 + Math.floor(Math.random() * 99));
+      keys = [...s]; msg = `Inserted in this order: ${keys.join(", ")}. The first key became the root.`;
+    }
+    if (kind === "sorted") { keys = [10, 20, 30, 40, 50, 60, 70, 80]; msg = "Inserted 10 to 80 in sorted order. Each key is larger than the last, so the tree became a line. Search for 80 to see the cost."; }
+    if (kind === "empty") msg = "An empty tree. The first key you insert becomes the root.";
+    keys.forEach(plainInsert);
+    const r = recorder("idle");
+    r.add(msg, null);
+    run(r.frames);
+  }
+  document.querySelectorAll("[data-load]").forEach(b => b.addEventListener("click", () => load(b.dataset.load)));
+
+  $("back").addEventListener("click", () => go(at - 1));
+  $("next").addEventListener("click", () => go(at + 1));
+  $("scrub").addEventListener("input", e => go(+e.target.value));
+  $("speed").addEventListener("change", tick);
+  $("play").addEventListener("click", () => {
+    if (playing) { stop(); show(at); return; }
+    playing = true;
+    show(at === frames.length - 1 ? 0 : at);
+    tick();
+  });
+  document.addEventListener("keydown", e => {
+    if (/INPUT|SELECT/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === "ArrowLeft") { e.preventDefault(); go(at - 1); }
+    if (e.key === "ArrowRight") { e.preventDefault(); go(at + 1); }
+  });
+  let lastW = 0;
+  new ResizeObserver(() => {
+    const w = $("stage").clientWidth;
+    if (w !== lastW && frames.length) { lastW = w; draw(frames[at], false); }
+  }).observe($("stage"));
+
+  load("sample");
+})();
+</script>
+</body>
+</html>
