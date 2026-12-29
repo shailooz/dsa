@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Queue, step by step</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #edf2f4; --panel: #ffffff; --ink: #14262e; --muted: #526770; --line: #c8d4d9;
+    --node: #1d4a59; --node-ink: #ffffff; --cur: #ffb71b; --cur-ink: #2b1d00;
+    --path: #2f63e0; --good: #12803f; --bad: #c4264a;
+    --mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0e191e; --panel: #16252c; --ink: #e6eff2; --muted: #9bb0b9; --line: #30454e;
+      --node: #35677a; --path: #7ea2ff; --good: #2a9a59; --bad: #dc4a6b;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.5 "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  }
+  .wrap { max-width: 1160px; margin: 0 auto; padding: 24px 20px 48px; }
+  h1 { font-size: clamp(1.5rem, 3.5vw, 2.1rem); line-height: 1.15; letter-spacing: -.02em; margin: 0 0 6px; }
+  h2 { font-size: 1rem; margin: 0 0 10px; }
+  .lede { margin: 0 0 20px; color: var(--muted); max-width: 70ch; }
+  button, input, select { font: inherit; color: inherit; }
+  button, input[type=text], select {
+    min-height: 40px; border: 1px solid var(--line); border-radius: 6px;
+    background: var(--panel); padding: 0 12px;
+  }
+  button { cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--path); }
+  button:disabled { opacity: .45; cursor: default; }
+  button.primary { background: var(--node); border-color: var(--node); color: var(--node-ink); font-weight: 600; }
+  :focus-visible { outline: 3px solid var(--path); outline-offset: 2px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin-bottom: 16px; }
+  .group { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; border: 0; padding: 0; margin: 0; }
+  .group legend { padding: 0; margin-bottom: 4px; font-size: .85rem; color: var(--muted); }
+  #value { width: 110px; font-family: var(--mono); }
+  .error { color: var(--bad); flex-basis: 100%; margin: 0; font-weight: 600; }
+  .error:empty { display: none; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+  .msg { padding: 16px 20px; min-height: 84px; border-bottom: 1px solid var(--line); font-size: 1.08rem; }
+  .stage { padding: 24px 20px 18px; min-height: 260px; }
+  .array-wrap { overflow-x: auto; padding: 4px 2px 12px; }
+  .array { display: grid; grid-template-columns: repeat(8, minmax(64px, 1fr)); gap: 6px; min-width: 560px; }
+  .pointer-row { min-height: 30px; align-items: center; text-align: center; font-size: .78rem; color: var(--muted); }
+  .pointer { min-height: 24px; }
+  .pointer.active { color: var(--path); font-weight: 700; }
+  .cells { align-items: stretch; }
+  .cell { min-height: 78px; display: flex; flex-direction: column; justify-content: space-between; align-items: center; padding: 5px 3px 7px; border: 2px solid var(--line); border-radius: 7px; }
+  .cell.cur { border-color: var(--cur); background: color-mix(in srgb, var(--cur) 18%, var(--panel)); }
+  .cell.good { border-color: var(--good); }
+  .cell.bad { border-color: var(--bad); }
+  .index { color: var(--muted); font: .72rem var(--mono); }
+  .item { font: 600 .95rem var(--mono); overflow-wrap: anywhere; text-align: center; }
+  .empty { color: var(--muted); opacity: .65; }
+  .hint { margin: 4px 0 0; color: var(--muted); font-size: .88rem; }
+  .player { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 12px 20px; border-top: 1px solid var(--line); }
+  .player button { padding: 0 12px; }
+  #play { min-width: 76px; }
+  #scrub { flex: 1 1 140px; min-width: 100px; accent-color: var(--path); }
+  #count { min-width: 92px; color: var(--muted); font-size: .9rem; font-variant-numeric: tabular-nums; }
+  .details { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(220px, .7fr); gap: 16px; margin-top: 16px; }
+  .details .card { padding: 16px; min-width: 0; }
+  .code { margin: 0; font: .84rem/1.8 var(--mono); overflow-x: auto; }
+  .code div { white-space: pre; padding: 0 8px; border-radius: 4px; min-width: max-content; }
+  .code .on { background: var(--cur); color: var(--cur-ink); }
+  .about { margin: 0; font-size: .92rem; }
+  .back { color: var(--path); }
+  @media (max-width: 700px) {
+    .details { grid-template-columns: minmax(0, 1fr); }
+    .wrap { padding: 16px 12px 32px; }
+    .msg, .player { padding-left: 14px; padding-right: 14px; }
+    .stage { padding: 18px 12px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <p><a class="back" href="index.html">&larr; All topics</a></p>
+  <h1>Queue, step by step</h1>
+  <p class="lede">A queue is first in, first out: items join at the rear and leave from the front. This fixed-size circular queue reuses empty slots as the front moves around the array.</p>
+
+  <div class="controls">
+    <form id="enqueueForm">
+      <fieldset class="group">
+        <legend><label for="value">Value to enqueue</label></legend>
+        <input type="text" id="value" maxlength="10" value="A">
+        <button class="primary" type="submit">Enqueue</button>
+        <button type="button" data-op="dequeue">Dequeue</button>
+        <button type="button" data-op="peek">Front</button>
+        <button type="button" data-op="isEmpty">Is empty?</button>
+        <button type="button" data-op="clear">Clear</button>
+        <button type="button" id="sample">Load sample</button>
+      </fieldset>
+    </form>
+    <p class="error" id="error" role="alert"></p>
+  </div>
+
+  <main class="card">
+    <div class="msg" id="msg" aria-live="polite"></div>
+    <div class="stage">
+      <div class="array-wrap">
+        <div class="array pointer-row" id="frontPointers" aria-hidden="true"></div>
+        <div class="array cells" id="cells" role="list" aria-label="Queue array"></div>
+        <div class="array pointer-row" id="rearPointers" aria-hidden="true"></div>
+      </div>
+      <p class="hint" id="size"></p>
+    </div>
+    <div class="player">
+      <button type="button" id="back" aria-label="Previous step">&larr; Back</button>
+      <button type="button" id="play">Play</button>
+      <button type="button" id="next" aria-label="Next step">Next &rarr;</button>
+      <input type="range" id="scrub" min="0" max="0" value="0" aria-label="Step">
+      <span id="count"></span>
+      <select id="speed" aria-label="Playback speed">
+        <option value="2400">Slow</option>
+        <option value="1400" selected>Normal</option>
+        <option value="600">Fast</option>
+      </select>
+    </div>
+  </main>
+
+  <div class="details">
+    <section class="card"><h2 id="codeTitle"></h2><div class="code" id="code"></div></section>
+    <section class="card"><h2>Why a circular queue?</h2><p class="about">After an item leaves the front, its slot becomes available. The rear wraps to the beginning instead of wasting those slots. Enqueue and dequeue each take O(1) time; this demo has a capacity of 8.</p></section>
+  </div>
+</div>
+
+<script>
+(() => {
+  const CAP = 8;
+  const CODE = {
+    enqueue: ["enqueue(x):", "  if size == capacity: overflow", "  rear = (front + size) mod capacity", "  items[rear] = x", "  size = size + 1"],
+    dequeue: ["dequeue():", "  if size == 0: underflow", "  x = items[front]", "  items[front] = empty", "  front = (front + 1) mod capacity", "  size = size - 1", "  return x"],
+    peek: ["front():", "  if size == 0: underflow", "  return items[front]"],
+    isEmpty: ["isEmpty():", "  return size == 0"],
+    clear: ["clear():", "  items = empty", "  front = 0", "  size = 0"]
+  };
+  const $ = id => document.getElementById(id);
+  let items = Array(CAP).fill("");
+  let front = 0;
+  let size = 0;
+  let frames = [];
+  let at = 0;
+  let playing = false;
+  let timer;
+
+  function snapshot(msg, line, mark = -1, tone = "") {
+    frames.push({ items: items.slice(), front, size, msg, line, mark, tone });
+  }
+
+  function setCode(key) {
+    $("codeTitle").textContent = CODE[key][0];
+    $("code").replaceChildren(...CODE[key].map(text => {
+      const line = document.createElement("div");
+      line.textContent = text;
+      return line;
+    }));
+  }
+
+  function renderPointers(id, activeIndex, label) {
+    $(id).replaceChildren(...Array.from({ length: CAP }, (_, index) => {
+      const marker = document.createElement("div");
+      marker.className = "pointer" + (index === activeIndex ? " active" : "");
+      if (index === activeIndex) marker.textContent = label;
+      return marker;
+    }));
+  }
+
+  function show(index) {
+    at = Math.max(0, Math.min(index, frames.length - 1));
+    const frame = frames[at];
+    const rear = frame.size ? (frame.front + frame.size - 1) % CAP : -1;
+    $("msg").textContent = frame.msg;
+    $("cells").replaceChildren(...frame.items.map((value, index) => {
+      const cell = document.createElement("div");
+      const tone = index === frame.mark ? ` ${frame.tone}` : "";
+      cell.className = "cell" + tone;
+      cell.setAttribute("role", "listitem");
+      const number = document.createElement("span");
+      number.className = "index";
+      number.textContent = String(index);
+      const item = document.createElement("span");
+      item.className = "item" + (value ? "" : " empty");
+      item.textContent = value || "empty";
+      cell.append(number, item);
+      return cell;
+    }));
+    renderPointers("frontPointers", frame.front, frame.size ? "front" : "next");
+    renderPointers("rearPointers", rear, "rear");
+    $("size").textContent = `Size ${frame.size} of ${CAP} · front index ${frame.front}${rear < 0 ? " · rear —" : ` · rear index ${rear}`}`;
+    [...$("code").children].forEach((line, lineIndex) => line.classList.toggle("on", lineIndex === frame.line));
+    $("scrub").max = frames.length - 1;
+    $("scrub").value = at;
+    $("count").textContent = `Step ${at + 1} of ${frames.length}`;
+    $("back").disabled = at === 0;
+    $("next").disabled = at === frames.length - 1;
+    $("play").disabled = frames.length < 2;
+    $("play").textContent = playing ? "Pause" : "Play";
+  }
+
+  function stop() {
+    playing = false;
+    clearTimeout(timer);
+  }
+
+  function tick() {
+    clearTimeout(timer);
+    if (!playing) return;
+    timer = setTimeout(() => {
+      if (at >= frames.length - 1) {
+        stop();
+        show(at);
+        return;
+      }
+      show(at + 1);
+      tick();
+    }, Number($("speed").value));
+  }
+
+  function start(nextFrames) {
+    stop();
+    frames = nextFrames;
+    playing = frames.length > 1;
+    show(0);
+    tick();
+  }
+
+  function operate(operation, value = "") {
+    $("error").textContent = "";
+    frames = [];
+    if (operation === "enqueue") {
+      setCode("enqueue");
+      snapshot(`Check capacity: ${size} of ${CAP} slots are used.`, 1);
+      if (size === CAP) {
+        snapshot(`Queue overflow: all ${CAP} slots are full, so ${value} is not added.`, 1, -1, "bad");
+      } else {
+        const index = (front + size) % CAP;
+        snapshot(`The rear wraps to index ${index}. Write ${value} there.`, 2, index, "cur");
+        items[index] = value;
+        size++;
+        snapshot(`Enqueued ${value}. It joins at the rear.`, 4, index, "good");
+      }
+    } else if (operation === "dequeue") {
+      setCode("dequeue");
+      snapshot("Check whether the queue has an item to remove.", 1);
+      if (!size) {
+        snapshot("Queue underflow: there is no front item to remove.", 1, -1, "bad");
+      } else {
+        const index = front;
+        const valueAtFront = items[index];
+        snapshot(`The oldest item is ${valueAtFront} at the front.`, 2, index, "cur");
+        items[index] = "";
+        size--;
+        front = size ? (front + 1) % CAP : 0;
+        snapshot(`Dequeued ${valueAtFront}. The front advances to the next item.`, 5, index, "good");
+      }
+    } else if (operation === "peek") {
+      setCode("peek");
+      if (!size) snapshot("Queue underflow: an empty queue has no front item.", 1, -1, "bad");
+      else snapshot(`Front is ${items[front]}. Reading it does not remove it.`, 2, front, "cur");
+    } else if (operation === "isEmpty") {
+      setCode("isEmpty");
+      snapshot(size ? `False: the queue contains ${size} item${size === 1 ? "" : "s"}.` : "True: the queue is empty.", 1);
+    } else {
+      setCode("clear");
+      snapshot("Clear all queue slots and reset the front index.", 1);
+      items = Array(CAP).fill("");
+      front = 0;
+      size = 0;
+      snapshot("Cleared. The queue is empty.", 3);
+    }
+    start(frames);
+  }
+
+  function loadSample() {
+    $("error").textContent = "";
+    items = Array(CAP).fill("");
+    front = 0;
+    size = 0;
+    frames = [];
+    setCode("enqueue");
+    snapshot("Start with an empty queue. Add A, B, then C.", -1);
+    for (const value of ["A", "B", "C"]) {
+      const index = (front + size) % CAP;
+      items[index] = value;
+      size++;
+      snapshot(`Enqueue ${value} at the rear (index ${index}).`, 3, index, "good");
+    }
+    start(frames);
+  }
+
+  $("enqueueForm").addEventListener("submit", event => {
+    event.preventDefault();
+    const value = $("value").value.trim();
+    if (!value) {
+      $("error").textContent = "Type a value to enqueue.";
+      return;
+    }
+    operate("enqueue", value);
+  });
+  document.querySelectorAll("[data-op]").forEach(button => {
+    button.addEventListener("click", () => operate(button.dataset.op));
+  });
+  $("sample").addEventListener("click", loadSample);
+  $("back").addEventListener("click", () => { stop(); show(at - 1); });
+  $("next").addEventListener("click", () => { stop(); show(at + 1); });
+  $("scrub").addEventListener("input", event => { stop(); show(Number(event.target.value)); });
+  $("speed").addEventListener("change", tick);
+  $("play").addEventListener("click", () => {
+    if (playing) {
+      stop();
+      show(at);
+      return;
+    }
+    playing = true;
+    show(at >= frames.length - 1 ? 0 : at);
+    tick();
+  });
+
+  setCode("enqueue");
+  frames = [{ items: items.slice(), front, size, msg: "Enqueue joins the rear; dequeue removes from the front.", line: -1, mark: -1, tone: "" }];
+  show(0);
+})();
+</script>
+</body>
+</html>
